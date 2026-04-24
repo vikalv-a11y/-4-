@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <title>Плейлист із філерами</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 900px;
+      margin: 30px auto;
+      padding: 20px;
+      background: #f4f4f4;
+      color: #333;
+    }
+    video {
+      width: 100%;
+      border-radius: 10px;
+      margin-bottom: 15px;
+    }
+    .info-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 15px;
+      background: #fff;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.05);
+      margin-bottom: 20px;
+    }
+    .title-desc {
+      flex: 1;
+    }
+    .title {
+      font-size: 1.2em;
+      font-weight: bold;
+      margin-bottom: 5px;
+    }
+    .desc {
+      font-size: 1em;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      box-shadow: 0 0 10px rgba(0,0,0,0.05);
+    }
+    th, td {
+      border: 1px solid #ddd;
+      padding: 10px;
+      text-align: left;
+    }
+    th {
+      background-color: #f0f0f0;
+    }
+    .now {
+      background-color: #d9f7d9;
+    }
+    .buttons button {
+      padding: 8px 16px;
+      font-size: 16px;
+      border: none;
+      background-color: #0077cc;
+      color: white;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .buttons button:hover {
+      background-color: #005fa3;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="info-row">
+    <div class="buttons">
+      <button id="toggleSoundBtn" onclick="toggleSound()">🔊 Увімкнути звук</button>
+    </div>
+    <div class="title-desc">
+      <div class="title" id="videoTitle">—</div>
+      <div class="desc" id="videoDesc">—</div>
+    </div>
+  </div>
+
+  <video id="videoPlayer" controls autoplay muted>
+    <source id="videoSource" src="" type="video/mp4">
+    Ваш браузер не підтримує відео.
+  </video>
+
+  <h2>Розклад</h2>
+  <table id="scheduleTable">
+    <thead>
+      <tr>
+        <th>Час</th>
+        <th>Назва</th>
+        <th>Опис</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <h2>Відео для швидкого перегляду</h2>
+  <table id="fillerTable">
+    <thead>
+      <tr>
+        <th>Назва</th>
+        <th>Опис</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const updateIntervalMs = 10000;
+
+    const rawPlaylist = [
+      ["12:20", "дорам всесвіт к 11 лого .mp4", "Анімація лого", "Дорамний Всесвіт", "filler3.mp4", "+"],
+      ["16:20", "дорам всесвіт к 2.mp4", "Анімація лого — частина 2", "Продовження", "", ""],
+      ["17:00", "дорам всесвіт к 3,2.mp4", "Анімація лого 2", "Інше", "", "+"]
+    ];
+
+    const randomFillerList = [
+      ["care for pets 00 лого .mp4", "Філер 1", "Розважальний блок"],
+      ["filler2.mp4", "Філер 2", "Корисна інформація"],
+      ["filler3.mp4", "Філер 3", "Заставка платформи"]
+    ];
+
+    const playlist = rawPlaylist.map(row => ({
+      start: row[0],
+      file: row[1],
+      title: row[2],
+      description: row[3],
+      filler: row[4],
+      show: row[5] === "+"
+    }));
+
+    const player = document.getElementById("videoPlayer");
+    const source = document.getElementById("videoSource");
+    const title = document.getElementById("videoTitle");
+    const desc = document.getElementById("videoDesc");
+    const heading = document.getElementById("videoHeading");
+    const scheduleTableBody = document.querySelector("#scheduleTable tbody");
+
+    let currentVideo = null;
+
+    function timeToSeconds(timeStr) {
+      const [h, m] = timeStr.split(":" ).map(Number);
+      return h * 3600 + m * 60;
+    }
+
+    function getNextStart(i) {
+      for (let j = i + 1; j < playlist.length; j++) {
+        const nextStart = timeToSeconds(playlist[j].start);
+        if (!isNaN(nextStart)) return nextStart;
+      }
+      return null;
+    }
+
+    function updateScheduleHighlight(nowSec) {
+      const rows = scheduleTableBody.querySelectorAll("tr");
+      rows.forEach(row => row.classList.remove("now"));
+
+      let indexInDisplay = 0;
+      for (let i = 0; i < playlist.length; i++) {
+        if (!playlist[i].show) continue;
+        const start = timeToSeconds(playlist[i].start);
+        const next = getNextStart(i);
+        if (nowSec >= start && nowSec < next) {
+          rows[indexInDisplay].classList.add("now");
+          break;
+        }
+        indexInDisplay++;
+      }
+    }
+
+    function updateVideoByTime() {
+      const now = new Date();
+      const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+      let selected = null;
+
+      for (let i = 0; i < playlist.length; i++) {
+        const itemStart = timeToSeconds(playlist[i].start);
+        const nextStart = getNextStart(i);
+        const offset = nowSec - itemStart;
+        const durationGuess = nextStart !== null ? nextStart - itemStart : 900;
+        const stillPlaying = offset < durationGuess;
+
+        if (nowSec >= itemStart && (nextStart === null || nowSec < nextStart)) {
+          let file, titleText, descText;
+
+          if (stillPlaying) {
+            file = playlist[i].file;
+            titleText = playlist[i].title;
+            descText = playlist[i].description;
+          } else if (playlist[i].filler && playlist[i].filler.trim() !== "") {
+            file = playlist[i].filler;
+            titleText = playlist[i].title + " (заповнення)";
+            descText = playlist[i].description;
+          } else {
+            const rand = randomFillerList[Math.floor(Math.random() * randomFillerList.length)];
+            file = rand[0];
+            titleText = rand[1];
+            descText = rand[2];
+          }
+
+          selected = {
+            file: file,
+            offset: stillPlaying ? offset : 0,
+            title: titleText,
+            description: descText
+          };
+          break;
+        }
+      }
+
+      if (!selected) {
+        const rand = randomFillerList[Math.floor(Math.random() * randomFillerList.length)];
+        selected = {
+          file: rand[0],
+          offset: 0,
+          title: rand[1],
+          description: rand[2]
+        };
+      }
+
+      updateScheduleHighlight(nowSec);
+
+      if (!currentVideo || currentVideo.file !== selected.file || Math.abs(player.currentTime - selected.offset) > 5) {
+        source.src = selected.file;
+        player.load();
+        player.currentTime = selected.offset;
+        player.play();
+        currentVideo = selected;
+        title.textContent = selected.title;
+        desc.textContent = selected.description;
+        updateSoundButton();
+      }
+    }
+
+    function renderScheduleTable() {
+      scheduleTableBody.innerHTML = "";
+      playlist.forEach(item => {
+        if (!item.show) return;
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${item.start}</td>
+          <td>${item.title}</td>
+          <td>${item.description}</td>
+        `;
+        scheduleTableBody.appendChild(row);
+      });
+    }
+
+    function renderFillerTable() {
+      const fillerTable = document.querySelector("#fillerTable tbody");
+      fillerTable.innerHTML = "";
+      randomFillerList.forEach(filler => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${filler[1]}</td>
+          <td>${filler[2]}</td>
+        `;
+        fillerTable.appendChild(row);
+      });
+    }
+
+    function toggleSound() {
+      const btn = document.getElementById("toggleSoundBtn");
+      if (player.muted) {
+        player.muted = false;
+        player.volume = 1.0;
+        btn.textContent = "🔇 Вимкнути звук";
+      } else {
+        player.muted = true;
+        btn.textContent = "🔊 Увімкнути звук";
+      }
+      player.play();
+    }
+
+    function updateSoundButton() {
+      const btn = document.getElementById("toggleSoundBtn");
+      btn.textContent = player.muted ? "🔊 Увімкнути звук" : "🔇 Вимкнути звук";
+    }
+
+    renderScheduleTable();
+    renderFillerTable();
+    updateVideoByTime();
+    setInterval(updateVideoByTime, updateIntervalMs);
+  </script>
+
+</body>
+</html>
